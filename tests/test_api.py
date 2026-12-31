@@ -13,7 +13,12 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
+
+# Everything else in this suite runs on the standard library. These tests need
+# the web layer, so they are skipped rather than breaking the whole run for
+# somebody who has not installed requirements.txt yet.
+fastapi = pytest.importorskip("fastapi", reason="pip install -r requirements.txt")
+HTTPException = fastapi.HTTPException
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
