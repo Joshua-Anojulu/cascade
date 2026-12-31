@@ -5,11 +5,18 @@ table, not from hand-picked cases.
 
 The model depends on a combination only through its classes: which enzyme, the
 multiset of inhibitor classes acting on it, and the substrate's class. So the
-whole space can be covered exactly. The script enumerates every class multiset,
-evaluates the model once per multiset, and weights the result by how many real
-drug combinations in the table map onto it. Nothing is sampled and nothing is
-truncated, so "every combination of 3 listed inhibitors against every listed
-substrate" means every one.
+whole space can be covered exactly. `exact_counts`, which is what the printed
+numbers come from, walks every real combination of drug names per enzyme and
+evaluates the model once per class multiset, reusing that verdict for every
+combination that shares it. Nothing is sampled and nothing is truncated, so
+"every combination of 3 listed inhibitors against every listed substrate" means
+every one, minus the ones where the substrate is itself one of the inhibitors,
+which are not real.
+
+`exhaustive` counts the same space the other way round: once per class multiset,
+multiplied by how many drug combinations hold that multiset. It is quicker but
+cannot drop those self-pairs. The two routes have to agree once the self-pairs
+are added back, and tests/test_model.py checks that they do.
 
 Two things are counted:
 
@@ -100,10 +107,13 @@ def exhaustive(roles, sizes=(2, 3)):
 
 
 def overlap_correction(roles, sizes=(2, 3)):
-    """Drugs that are both an inhibitor and a substrate of the same enzyme.
+    """Per (enzyme, class): the inhibitor names, and the classed substrate names.
 
-    Those combinations are not real (a drug is never its own interacting
-    partner), so they are subtracted from the weighted totals.
+    A drug that is both an inhibitor and a substrate of one enzyme is never its
+    own interacting partner, so a combination where it is both is not real.
+    `exact_counts` drops those while it walks the names. This returns the raw
+    sets, which is what anyone checking that by hand needs, or anyone correcting
+    a weighted total from `exhaustive`.
     """
     inhibitors, substrates = defaultdict(set), defaultdict(set)
     for role in roles:
