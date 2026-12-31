@@ -138,7 +138,7 @@ pip install -r requirements-train.txt
 python train_reader.py
 ```
 
-Every push and pull request runs the tests and both evaluations on GitHub: `.github/workflows/check.yml`.
+Every push to `main` and every pull request runs the tests and both evaluations on GitHub, on 3.11 and 3.13: `.github/workflows/check.yml`.
 
 ## Layout
 
