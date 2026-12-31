@@ -181,3 +181,28 @@ def test_synonyms_point_at_real_drugs():
     for alias, drug in load_synonyms().items():
         assert drug in listed, f"synonym {alias} points at unlisted {drug}"
         assert resolve(alias)["drug"] == drug
+
+
+# --- the numbers the README reports -----------------------------------------
+#
+# These two take a few seconds each. They are here because the README quotes
+# them, so anything that moves them should fail a test rather than leave the
+# page wrong.
+
+def test_exhaustive_counts_are_the_ones_the_readme_reports():
+    """Every 2- and 3-inhibitor combination in the table, counted by evaluate.py."""
+    from evaluate import exact_counts
+    counts, _ = exact_counts(ROLES)
+    two, three = counts[2], counts[3]
+    assert (two["total"], two["understated"]) == (84302, 8057)
+    assert (three["total"], three["understated"]) == (1341070, 78753)
+    assert three["from_moderate_to_high"] == 8981
+    assert three["from_low_to_moderate"] == 69772
+
+
+def test_random_regimen_share_is_the_one_the_readme_reports():
+    """62 of 2,000 random 7-drug lists hold an understated finding, at this seed."""
+    from evaluate import regimens
+    result = regimens(ROLES, count=2000, size=7, seed=20261108)
+    assert result["with_understated_finding"] == 62
+    assert result["share"] == pytest.approx(0.031)
