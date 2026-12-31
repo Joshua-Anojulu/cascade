@@ -29,7 +29,7 @@ Two things are counted:
                 not surface weak-inhibitor pairs, so the threshold is a stated
                 assumption and the count is reported for each setting.
 
-Run: python evaluate.py [--regimens N] [--size N] [--seed N]
+Run: python evaluate.py [--regimens N] [--size N] [--seed N] [--cap N]
 """
 from __future__ import annotations
 
@@ -38,14 +38,39 @@ import itertools
 import json
 import random
 from collections import Counter, defaultdict
+from contextlib import contextmanager
 from math import comb
 
+from core import model
 from core.model import SEVERITY_ORDER, analyze, cascades, predict_aucr, severity
 from core.roles import load_roles
 
 INHIBITOR_CLASSES = ("strong", "moderate", "weak")
 SUBSTRATE_CLASSES = ("sensitive", "moderate")
 THRESHOLDS = ("low", "moderate")
+
+
+@contextmanager
+def strong_cap(cap: float | None):
+    """Count with a different cap on the open-ended strong classes.
+
+    "Strong" has no upper bound in the FDA's definition ("5-fold or more"), so
+    the model caps it to keep the arithmetic finite, and that cap is the one
+    number in the model that nobody published. This is how its weight is
+    measured: `--cap 10` recounts everything with a tighter one. It is the only
+    place that writes to the model's tables, and it puts them back afterwards.
+    """
+    if cap is None:
+        yield
+        return
+    kept = (model.STRONG_CAP, model.INHIBITOR_FOLD["strong"], model.INDUCER_FOLD["strong"])
+    model.STRONG_CAP = cap
+    model.INHIBITOR_FOLD["strong"] = (model.INHIBITOR_FOLD["strong"][0], cap)
+    model.INDUCER_FOLD["strong"] = (model.INDUCER_FOLD["strong"][0], cap)
+    try:
+        yield
+    finally:
+        model.STRONG_CAP, model.INHIBITOR_FOLD["strong"], model.INDUCER_FOLD["strong"] = kept
 
 
 def class_counts(roles):
@@ -204,13 +229,19 @@ def main():
     parser.add_argument("--size", type=int, default=7)
     parser.add_argument("--seed", type=int, default=20261108)
     parser.add_argument("--json", default="results.json")
+    parser.add_argument("--cap", type=float, default=None,
+                        help="count with another cap on the open-ended strong classes "
+                             f"(default {model.STRONG_CAP:g})")
     args = parser.parse_args()
 
     roles = load_roles()
-    counts, examples = exact_counts(roles)
-    sample = regimens(roles, args.regimens, args.size, args.seed)
+    with strong_cap(args.cap):
+        cap = model.STRONG_CAP
+        counts, examples = exact_counts(roles)
+        sample = regimens(roles, args.regimens, args.size, args.seed)
 
-    print(f"FDA role table: {len({r.drug for r in roles})} drugs, {len(roles)} published roles\n")
+    print(f"FDA role table: {len({r.drug for r in roles})} drugs, {len(roles)} published roles")
+    print(f"Open-ended strong classes capped at {cap:g}-fold\n")
     print("1. Every combination in the table (exhaustive, nothing sampled)")
     summary = {}
     for size, bucket in counts.items():
@@ -241,7 +272,7 @@ def main():
               f"best single pair = {row['pairwise_band']}")
 
     with open(args.json, "w", encoding="utf-8") as handle:
-        json.dump({"exhaustive": summary, "regimens": sample,
+        json.dump({"strong_cap": cap, "exhaustive": summary, "regimens": sample,
                    "examples": {str(k): v for k, v in examples.items()}}, handle, indent=1)
     print(f"\nWrote {args.json}")
 

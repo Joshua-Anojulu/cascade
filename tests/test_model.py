@@ -134,6 +134,30 @@ def test_substrate_with_no_published_class_gets_no_number():
     assert analyze(["diltiazem", "erythromycin"], ROLES) == [], "inhibitors alone predict nothing"
 
 
+def test_the_cap_on_the_open_ended_strong_class_can_be_moved_and_is_put_back():
+    """`evaluate.py --cap N` recounts with another cap; nothing else may change.
+
+    The FDA's strong classes have no upper bound, so the model caps them to keep
+    the arithmetic finite. That cap is the one number in the model nobody
+    published, and the README reports how much the counted share depends on it.
+    A tighter cap raises the fraction metabolised a sensitive substrate has to
+    carry, so the same three inhibitors read higher, not lower.
+    """
+    from core import model as core_model
+    from evaluate import strong_cap
+
+    assert core_model.STRONG_CAP == 20.0, "the README quotes this cap"
+    before = predict_aucr(["moderate"] * 3, [], "sensitive")["point"]
+    with strong_cap(10.0):
+        assert core_model.STRONG_CAP == 10.0
+        tighter = predict_aucr(["moderate"] * 3, [], "sensitive")["point"]
+    assert tighter > before
+    assert core_model.STRONG_CAP == 20.0
+    assert predict_aucr(["moderate"] * 3, [], "sensitive")["point"] == before
+    with strong_cap(None):
+        assert core_model.STRONG_CAP == 20.0
+
+
 def test_severity_bands_follow_the_fda_thresholds():
     assert severity(1.1) == "none"
     assert severity(1.25) == "low"

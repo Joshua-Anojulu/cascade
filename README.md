@@ -2,13 +2,15 @@
 
 Cascade takes a list of medicines, typed the way people really type it, and looks at the whole list at once instead of two medicines at a time. Several medicines can each slow the same part of the liver a little, and that pile-up belongs to the group rather than to any pair, so a checker that compares pairs can report less than the whole list adds up to. I built it for a hackathon, to show why checking pairs is not enough.
 
-**This is an educational prototype, not medical advice.** It describes published classes of drugs, never a patient, and must not be used to make or change treatment. Every number in it comes from one public source: the FDA's table of drugs that interact with CYP enzymes, and the class definitions printed with it (205 drugs, 285 published roles, retrieved 31 October 2026, [link below](#credits)). Nothing in the model is fitted or hand-tuned. The one trained part is the piece that reads the list, and it never touches a number in a finding. Nothing calls an outside service and nothing needs an API key.
+**This is an educational prototype, not medical advice.** It describes published classes of drugs, never a patient, and must not be used to make or change treatment.
 
 ![Two columns of the running page. Left, "One pair at a time": simvastatin via CYP3A, 2.9 times predicted exposure, range 1.7 to 5.0, banded moderate, one contributing drug, diltiazem. Right, "The whole list at once": the same drug, 5.9 times, range 2.7 to 13.0, banded high, three contributing drugs, diltiazem, erythromycin and grapefruit juice. Above both, a red banner: one pair at a time, the worst reads moderate; all together, these drugs read high.](docs/cascade.png)
 
 That is a real run on the example list in this repo. Seven medicines go in, three of them moderate inhibitors of the same enzyme. No pair of them predicts more than 2.9 times the usual exposure of simvastatin, which sits in the band the FDA uses for a moderate inhibitor. The three together predict 5.9 times, the band the FDA uses for a strong one. Take any one of the three away and it falls back to 4.5 times, moderate again.
 
-That is not one lucky example. Of every combination of three inhibitors and one substrate in the FDA table, 78,753 of 1,341,070 (5.9%) land in a higher band as a group than any pair of the same drugs does, and 8,981 of those move from moderate to high. `python evaluate.py` counts them in about two seconds.
+That is not one lucky example. Of every combination of three inhibitors and one substrate in the FDA table, 78,753 of 1,341,070 (5.9%) land in a higher band as a group than any pair of the same drugs does, and 8,981 of those move from moderate to high. `python evaluate.py` counts them in a few seconds.
+
+Every number comes from one public source: the FDA's table of drugs that interact with CYP enzymes, and the class definitions printed with it (205 drugs, 285 published roles, retrieved 31 October 2026, [link below](#credits)). Nothing in the model is fitted or hand-tuned. The one trained part is the piece that reads the list, and it never touches a number in a finding. Nothing calls an outside service and nothing needs an API key.
 
 ### Try it
 
@@ -32,7 +34,7 @@ A patient on seven drugs makes 21 pairs, and the combined effect of three inhibi
 
 Drawing random 7-drug lists from the same table, 3.1% contain at least one understated finding (62 of 2,000, seed 20261108).
 
-`python evaluate.py` reproduces all of it. The combination counts are exhaustive, not sampled; the random-list figure uses the fixed seed above. `tests/test_model.py` pins the counts and the worked example, so a change to the model that moves them fails the tests.
+`python evaluate.py` reproduces all of it. The combination counts are exhaustive, not sampled; the random-list figure uses the fixed seed above. `tests/test_model.py` pins the counts and the worked example, so a change to the model that moves them fails the tests, and counts the same space a second way as a cross-check: weighting class combinations has to give the same total as walking drug names.
 
 ## Reading the list people actually have
 
@@ -75,7 +77,7 @@ The ISMP test was used during development. An earlier build read names it did no
 - **All 5 mentions the answer key marks as genuinely ambiguous got a reading instead of a question** ("buspropion": bupropion or buspirone?). It asked 3 questions in all: the fenytoin one, and two whose choices were both wrong (Epidiolex as Epitol or Lasolex; Combivir as Combivent or Combigan). The question path fires too rarely and not where it should.
 - **Medicines outside the table:** 137 of the key's 198 were named as the key names them. Most of the rest were left unread, read as part of a combination product (sulfamethoxazole inside Bactrim), or named differently but correctly ("lithium" for lithium carbonate). 10 readings named a different medicine, among them valganciclovir as valacyclovir, Trintellix as Trilipix, and three pulled off course by a schedule or unit word in the same window. These change a "not in the table" note, never the analysis.
 
-Reading those errors exposed two bugs in the rules, not the network. A window could end on a schedule word ("Zyvox 600 mg BID" became BiDil), and a one-letter token slipped past the English check ("fentanyl 50 mcg/h" became Centany). Both are fixed in rules v1.1, which is what runs now. Re-running the same lists gives the same table-drug results (67 of 80, 99.1% and 95.2%) and removes those three wrong readings outside the table, leaving 7. It also asks 1 question instead of 3, because two of the three came from windows ending on a schedule or filler word, so those names are now left unread. The one question left (Epidiolex) still offers two wrong choices. That second run is not blind.
+Reading those errors exposed two bugs in the rules, not the network. A window could end on a schedule word ("Zyvox 600 mg BID" became BiDil), and a one-letter token slipped past the English check ("fentanyl 50 mcg/h" became Centany). Both are fixed in rules v1.1, which is what runs now. Re-running the same lists gives the same table-drug results (67 of 80, 99.1% and 95.2%) and removes those three wrong readings outside the table, leaving 7. It also asks 1 question instead of 3, because two of the three came from windows ending on a schedule or filler word, so those names are now left unread. The one question left (Epidiolex) still offers two wrong choices. That second run is not blind. Both fixes are pinned in `tests/test_reader.py`: taking either rule out again brings BiDil, Twilite and Centany straight back.
 
 ## Where the numbers come from
 
@@ -104,6 +106,8 @@ A = 1 / (1 + sum(r))
 
 The fraction metabolised is derived rather than assumed. Inverting the substrate class definition over the range of inhibitors that qualify as strong gives fm between 0.84 and 1.0 for a sensitive substrate, and 0.53 to 1.0 for a moderately sensitive one. The FDA's strong class is open-ended ("5-fold or more"), so the model caps it at 20-fold to keep the arithmetic finite; both lower bounds come from that cap, and any result that reaches it is shown as 20+. There is no "default fm of 0.5" anywhere in this project; a substrate with no published class gets no number at all.
 
+**How much that cap matters.** It is the one number in the model nobody published, so I counted the whole table again at other caps. From 15-fold upward nothing moves: the same 78,753 of 1,341,070 (5.9%) at 15, 20, 30 and 100. Below that it jumps about, because several class combinations sit on a band edge: 30.0% at a 10-fold cap, 35.8% at 12. So the share this page reports is the one the model gives at every cap above 15, and a tighter cap would make the claim larger, not smaller. `python evaluate.py --cap 10` recounts it.
+
 **The model is calibrated against the definitions it is built from.** For a single inhibitor acting on a sensitive substrate, the geometric mean of the predicted interval lands inside that inhibitor's own FDA class every time: a weak inhibitor reads 1.25 to 2, a moderate 2 to 5, a strong 5 or more. That is a property of the arithmetic, not a fit, and `test_single_inhibitor_reads_back_in_its_own_class` checks all three classes. It is also why the severity bands reuse the FDA thresholds: "high" means the exposure change a single strong inhibitor is defined to cause.
 
 ### Two corrections worth stating out loud
@@ -118,9 +122,9 @@ Needs Python 3.11 or newer. I ran all of this on 3.11 and on 3.13.
 
 ```bash
 pip install -r requirements.txt
-pytest -q                                   # 64 tests: calibration, the counted claims, the worked case, the reader
-python evaluate.py                          # the headline numbers, about 2 seconds
-python evaluate_reader.py                   # the reader's four tests, about 10 seconds
+pytest -q                                   # 78 tests: calibration, the counted claims, the worked case, the reader, the endpoints
+python evaluate.py [--cap N]                # the headline numbers, a few seconds
+python evaluate_reader.py                   # the reader's four tests, under half a minute
 python evaluate_reader.py --exclude-seen    # also scores only misspellings training never saw (needs requirements-train.txt)
 uvicorn api.main:app --port 8000            # then open http://127.0.0.1:8000
 ```
@@ -156,9 +160,9 @@ web/index.html                one page, no build step
 evaluate.py                   the exhaustive enumeration behind the headline numbers
 evaluate_reader.py            the reader's tests; standard library only, except --exclude-seen
 train_reader.py               builds the reader from its sources
-Cascade_one_page.pdf          the one-page summary
+Cascade_one_page.pdf          the one-page summary, as printed for the event on 3 November 2026
 docs/                         the two pictures above, from a real run
-tests/                        calibration, the counted claims, the worked case, the table, the reader
+tests/                        calibration, the counted claims, the worked case, the table, the reader, the endpoints
 ```
 
 `core/model.py` performs no network or file access. It takes a drug list and a role table and returns findings, which is what makes the calibration test possible.
