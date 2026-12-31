@@ -97,6 +97,24 @@ def test_a_medicine_outside_the_table_is_named_not_scored():
     assert result["not_covered"] == ["lisinopril", "apixaban"]
 
 
+# --- the two rule bugs the blind lists exposed ---------------------------------------
+#
+# Rules v1.1 fixed both, and the README says so by name. Take either rule away
+# and the wrong reading comes straight back, so each one is pinned here. The
+# names on the left are all medicines the dictionary does not hold, which is the
+# case where a nearest neighbour is most tempting and most wrong.
+
+@pytest.mark.parametrize("typed, forbidden", [
+    ("Zyvox 600 mg BID", "Bidil"),        # a window may not end on a schedule word
+    ("Pradexa 150 twice", "Twilite"),     # the same rule, on a filler word
+    ("fentanyl 50 mcg/h", "Centany"),     # a one-letter token is a word, not a typo
+])
+def test_a_window_is_not_stretched_over_a_schedule_or_a_unit(typed, forbidden):
+    result = read_list(typed, MODEL)
+    read_as = [item["read_as"] for item in result["items"]]
+    assert forbidden not in read_as, f"{typed!r} was read as {forbidden}"
+
+
 def test_empty_text_reads_nothing():
     assert read_list("", MODEL)["items"] == []
     assert read_list("   \n , ;", MODEL)["items"] == []

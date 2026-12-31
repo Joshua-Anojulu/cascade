@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import math
 import sys
+from collections import defaultdict
+from functools import lru_cache
+from math import comb
 from pathlib import Path
 
 import pytest
@@ -185,14 +188,19 @@ def test_synonyms_point_at_real_drugs():
 
 # --- the numbers the README reports -----------------------------------------
 #
-# These two take a few seconds each. They are here because the README quotes
-# them, so anything that moves them should fail a test rather than leave the
-# page wrong.
+# These take a few seconds. They are here because the README quotes them, so
+# anything that moves them should fail a test rather than leave the page wrong.
+# The enumeration runs once and is shared.
+
+@lru_cache(maxsize=1)
+def counted():
+    from evaluate import exact_counts
+    return exact_counts(ROLES)[0]
+
 
 def test_exhaustive_counts_are_the_ones_the_readme_reports():
     """Every 2- and 3-inhibitor combination in the table, counted by evaluate.py."""
-    from evaluate import exact_counts
-    counts, _ = exact_counts(ROLES)
+    counts = counted()
     two, three = counts[2], counts[3]
     assert (two["total"], two["understated"]) == (84302, 8057)
     assert (three["total"], three["understated"]) == (1341070, 78753)
@@ -206,3 +214,30 @@ def test_random_regimen_share_is_the_one_the_readme_reports():
     result = regimens(ROLES, count=2000, size=7, seed=20261108)
     assert result["with_understated_finding"] == 62
     assert result["share"] == pytest.approx(0.031)
+
+
+def test_the_two_counting_routes_agree():
+    """evaluate.py can count the same space two ways; they must give the same answer.
+
+    `exact_counts` walks real drug names and skips the combinations where the
+    substrate is one of the inhibitors. `exhaustive` instead evaluates the model
+    once per class multiset and multiplies by how many drug combinations hold
+    that multiset, which is quicker but counts those self-pairs. Adding them back
+    must close the gap exactly, or one of the two routes has a bug.
+    """
+    from evaluate import INHIBITOR_CLASSES, SUBSTRATE_CLASSES, exhaustive
+
+    inhibitors, substrates = defaultdict(set), defaultdict(set)
+    for role in ROLES:
+        if role.role == "inhibitor" and role.strength in INHIBITOR_CLASSES:
+            inhibitors[role.enzyme].add(role.drug)
+        elif role.role == "substrate" and role.strength in SUBSTRATE_CLASSES:
+            substrates[role.enzyme].add(role.drug)
+
+    weighted, counts = defaultdict(int), counted()
+    for row in exhaustive(ROLES):
+        weighted[row["size"]] += row["combinations"]
+    for size in (2, 3):
+        self_pairs = sum(len(substrates[enzyme] & names) * comb(len(names) - 1, size - 1)
+                         for enzyme, names in inhibitors.items())
+        assert weighted[size] == counts[size]["total"] + self_pairs
