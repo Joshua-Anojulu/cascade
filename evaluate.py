@@ -42,7 +42,7 @@ from contextlib import contextmanager
 from math import comb
 
 from core import model
-from core.model import SEVERITY_ORDER, analyze, cascades, predict_aucr, severity
+from core.model import SEVERITY_ORDER, cascades, predict_aucr, severity
 from core.roles import load_roles
 
 INHIBITOR_CLASSES = ("strong", "moderate", "weak")

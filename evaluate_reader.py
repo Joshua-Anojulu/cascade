@@ -125,7 +125,7 @@ def test_lookalikes(model, lexicon) -> dict:
     by_key = {e.key: e for e in model.entries}
     rng = random.Random(SEED + 1)
     is_word = lambda w: w in lexicon  # noqa: E731
-    rows, c, swaps = [], Counter(), []
+    c, swaps = Counter(), []
     for a, b in ISMP_PAIRS:
         for typed_name, partner in ((a, b), (b, a)):
             partner_entry = by_key.get(key(partner))
