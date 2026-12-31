@@ -1,14 +1,27 @@
 # Cascade
 
-Cascade is an educational model of the drug interaction a pairwise check cannot see: several drugs each partly inhibiting the same metabolic enzyme. It reads a medication list the way people actually write it, with a small trained model that runs on the same server and needs no API key.
+Cascade takes a list of medicines, typed the way people really type it, and looks at the whole list at once instead of two medicines at a time. Several medicines can each slow the same part of the liver a little, and that pile-up belongs to the group rather than to any pair, so a checker that compares pairs can report less than the whole list adds up to. I built it for a hackathon, to show why checking pairs is not enough.
 
-**Educational prototype. Not clinical decision support.** Every prediction describes published drug classes, not a patient. Nothing here should be used to make or change treatment.
+**This is an educational prototype, not medical advice.** It describes published classes of drugs, never a patient, and must not be used to make or change treatment. Every number in it comes from one public source: the FDA's table of drugs that interact with CYP enzymes, and the class definitions printed with it (205 drugs, 285 published roles, retrieved 31 October 2026, [link below](#credits)). Nothing in the model is fitted or hand-tuned. The one trained part is the piece that reads the list, and it never touches a number in a finding. Nothing calls an outside service and nothing needs an API key.
 
-## The problem, with a number
+![Two columns of the running page. Left, "One pair at a time": simvastatin via CYP3A, 2.9 times predicted exposure, range 1.7 to 5.0, banded moderate, one contributing drug, diltiazem. Right, "The whole list at once": the same drug, 5.9 times, range 2.7 to 13.0, banded high, three contributing drugs, diltiazem, erythromycin and grapefruit juice. Above both, a red banner: one pair at a time, the worst reads moderate; all together, these drugs read high.](docs/cascade.png)
 
-Most interaction checkers compare drugs two at a time. A patient on seven drugs generates 21 pairs. Three of those drugs can each partly inhibit the same enzyme, and their combined effect appears in no single pair, so a check that looks one pair at a time understates it. A checker that reports only moderate and stronger interactions can miss it entirely.
+That is a real run on the example list in this repo. Seven medicines go in, three of them moderate inhibitors of the same enzyme. No pair of them predicts more than 2.9 times the usual exposure of simvastatin, which sits in the band the FDA uses for a moderate inhibitor. The three together predict 5.9 times, the band the FDA uses for a strong one. Take any one of the three away and it falls back to 4.5 times, moderate again.
 
-Taking the FDA's own index table of 205 drugs and enumerating every combination in it:
+That is not one lucky example. Of every combination of three inhibitors and one substrate in the FDA table, 78,753 of 1,341,070 (5.9%) land in a higher band as a group than any pair of the same drugs does, and 8,981 of those move from moderate to high. `python evaluate.py` counts them in about two seconds.
+
+### Try it
+
+```bash
+pip install -r requirements.txt
+uvicorn api.main:app --port 8000      # then open http://127.0.0.1:8000
+```
+
+There is no website to visit. It runs on your own machine, and the list you paste stays there.
+
+## What a pairwise check misses, counted
+
+A patient on seven drugs makes 21 pairs, and the combined effect of three inhibitors of one enzyme appears in none of them. Taking the FDA's index table of 205 drugs and enumerating every combination in it:
 
 | Combination | Count | Understated by a pairwise view |
 | --- | --- | --- |
@@ -19,20 +32,7 @@ Taking the FDA's own index table of 205 drugs and enumerating every combination 
 
 Drawing random 7-drug lists from the same table, 3.1% contain at least one understated finding (62 of 2,000, seed 20261108).
 
-Reproduce all of it with `python evaluate.py`. It runs in about two seconds. The combination counts are exhaustive, not sampled; the random-list figure uses the fixed seed above.
-
-## The worked example
-
-```
-simvastatin, diltiazem, erythromycin, grapefruit juice, metoprolol, omeprazole, warfarin
-```
-
-Diltiazem, erythromycin and grapefruit juice are each a moderate CYP3A inhibitor. Simvastatin is a sensitive CYP3A substrate.
-
-- Best single pair: 2.9x predicted exposure (range 1.7 to 5.0), **moderate**.
-- All three together: 5.9x predicted exposure (range 2.7 to 13), **high**.
-
-Drop any one of the three inhibitors and the high reading disappears, which is the point: the effect belongs to the set, not to any pair. The interval is wide, and its low end is still in the moderate band; "high" is the central estimate, and the page shows the range beside it. `tests/test_model.py` pins both results.
+`python evaluate.py` reproduces all of it. The combination counts are exhaustive, not sampled; the random-list figure uses the fixed seed above. `tests/test_model.py` pins the counts and the worked example, so a change to the model that moves them fails the tests.
 
 ## Reading the list people actually have
 
@@ -40,21 +40,20 @@ Few people type "simvastatin" alone on a line. They paste a pharmacy printout or
 
 So Cascade has a reader, `core/reader.py`. It runs on the same server as the rest; the text goes nowhere else.
 
+![The running page reading the example list. The pasted text, "Zocor 40mg at bedtime, Cardizem CD 180 daily, erythromycin 500 four times a day (new, for chest infection), grapefruit juice with breakfast, Toprol XL 50, Prilosec 20, Coumadin 5mg Mon/Wed/Fri, lisinopril 10", is echoed with each medicine highlighted, and below it a row per reading: Zocor to simvastatin, Cardizem to diltiazem, erythromycin, grapefruit juice, Toprol to metoprolol, Prilosec to omeprazole, Coumadin to warfarin, and lisinopril marked "not in the FDA table".](docs/reading.png)
+
 1. **Windows.** The text is split at lines, commas and "and", then into windows of one to four words. Doses, forms and release codes ("40MG", "TAB", "XL") are stripped.
-2. **Candidates.** Each window retrieves its eight closest names from a dictionary of 1,967 by character n-gram TF-IDF cosine, so "simvistatin" still lands near "simvastatin". The dictionary holds the 205 FDA table drugs and 387 brand names that contain them: 302 from RxNorm (via the RxNav API, 2 November 2026), 82 from Cascade's existing alias file and 3 added by hand. It also holds the 300 most prescribed US drugs (ClinCalc, 2024) with their brands and the other ingredients in all those products, so a common medicine outside the table is recognised as outside it rather than mistaken for one inside it.
-3. **The network.** A neural network with one hidden layer of 32 units scores every window-candidate pair: is this the drug the person meant? It sees 16 features: string similarity of several kinds, how much better this candidate fits than the best candidate that means a different drug, and how much the window looks like ordinary English (from a separate character model). The margin against a rival is how it learns not to read Celexa as Celebrex just because the strings are close.
+2. **Candidates.** Each window retrieves its eight closest names from a dictionary of 1,967 by character n-gram TF-IDF cosine, so "simvistatin" still lands near "simvastatin". The dictionary holds the 205 FDA table drugs and 387 brand names that mean one of them: 302 from RxNorm (via the RxNav API, 2 November 2026), 82 from Cascade's existing alias file and 3 added by hand. It also holds the 300 most prescribed US drugs (ClinCalc, 2024) with their brands and ingredients, so a common medicine outside the table is recognised as outside it rather than mistaken for one inside it.
+3. **The network.** One hidden layer of 32 units scores every window-candidate pair: is this the drug the person meant? It sees 16 features: string similarity of several kinds, how much the window looks like ordinary English (from a separate character model), and how much better this candidate fits than the best candidate that means a different drug. That margin against a rival is how it learns not to read Celexa as Celebrex just because the strings are close.
 4. **Three rules around it**, each for a failure no string score can fix:
    - **Common English words are never fuzzy-matched.** The 47,882 commonest words (wordfreq's top 50,000, less any that is itself a drug name) are matched only if they are a drug name exactly. "pipeline" is one letter from piperine and "program" one from Prograf. A word list tells a real word from a typo; similarity cannot.
    - **Habit words match only exactly.** "smoker", "grapefruit" and "birth control pill" are English words themselves.
    - **A combination the FDA lists as one row** (lopinavir and ritonavir) absorbs its parts when they are written together.
-5. **Outcomes.** A confident reading becomes a drug. A known medicine outside the table is named and marked not covered. Two plausible drugs become a question, though on the blind lists below that path almost never fired. Anything weaker stays unread and is left unhighlighted on the page, visible rather than silently dropped. A medicine the dictionary does not hold can still be misread as a look-alike it does hold, which is why every reading is shown.
+5. **Outcomes.** A confident reading becomes a drug. A known medicine outside the table is named and marked not covered. Two plausible drugs become a question, though on the blind lists below that path almost never fired. Anything weaker stays unread and is left unhighlighted on the page, visible rather than silently dropped.
 
-**Training** (`train_reader.py`) builds 29,757 training rows:
-- every dictionary name, exactly and misspelled the ways people misspell: dropped, doubled or swapped letters, neighbouring keys, wrong vowels, sound-alike spellings ("ph" for "f"), words cut short;
-- 15,440 English words and phrases, 2,440 of them chosen because they sit near a drug name;
-- 385 real medicine names hidden from the network's dictionary, so it learns that a drug-like name near a known one is not that one.
+**Training** (`train_reader.py`) builds 29,757 rows: every dictionary name, exactly and misspelled the ways people misspell (dropped, doubled or swapped letters, neighbouring keys, wrong vowels, sound-alike spellings, words cut short); 15,440 English words and phrases, 2,440 of them chosen because they sit near a drug name; and 385 real medicine names hidden from the network's dictionary, so it learns that a drug-like name near a known one is not that one.
 
-Thresholds are set on a separate validation set. They maximise correct readings while keeping wrong readings under 0.5% of those accepted, unknown names read as a table drug under 1%, and English words read as a table drug under 0.2%. On that validation set, 86% of the names held out of the dictionary were left unread or asked about, 9.5% were read as some other medicine outside the table, and 0.9% as a table drug. Every random choice is seeded, and retraining reproduces the model file byte for byte.
+Thresholds are set on a separate validation set. They maximise correct readings while keeping wrong readings under 0.5% of those accepted, unknown names read as a table drug under 1%, and English words read as a table drug under 0.2%. On that validation set, 86% of the names held out of the dictionary were left unread or asked about, 9.5% were read as some other medicine outside the table, and 0.9% as a table drug. Every random choice is seeded, and retraining reproduces `data/reader_model.json` byte for byte.
 
 ### How well it reads
 
@@ -71,23 +70,16 @@ The ISMP test was used during development. An earlier build read names it did no
 
 **What the blind lists caught** (model v1.0, frozen before the run):
 
-- **Two wrong drugs, both look-alike traps.** QUININE was read as quinidine, because quinine is not in the dictionary. "Zantac 360" was read as ranitidine: Zantac 360 is famotidine, but Cascade's alias file and RxNorm's "Zantac" brand both name ranitidine, and RxNorm files the famotidine product as "Zantac Reformulated Aug 2022".
-- **Eleven missed drugs:**
-  - an abbreviation and a supplement brand it never learned (TMP-SMX, BioPerine);
-  - two first-letter misspellings (Zarelto, Symbalta), because the typo model assumes the first letter is right;
-  - three misspelled habit words, matched only exactly by design (grapefuit juice, birth controll pill, St Johns wart);
-  - "Singular" for Singulair, which is a real word;
-  - Multac for Multaq;
-  - an oral contraceptive written as its two ingredients;
-  - "fenytoin", where it asked (phenytoin or mephenytoin?) instead of reading.
+- **Two wrong drugs, both look-alike traps.** QUININE was read as quinidine, because quinine is not in the dictionary. "Zantac 360" was read as ranitidine: Zantac 360 is famotidine, but Cascade's alias file and RxNorm's "Zantac" brand both name ranitidine.
+- **Eleven missed drugs.** An abbreviation and a supplement brand it never learned (TMP-SMX, BioPerine); two first-letter misspellings (Zarelto, Symbalta), because the typo model assumes the first letter is right; three misspelled habit words, matched only exactly by design (grapefuit juice, birth controll pill, St Johns wart); "Singular" for Singulair, which is a real word; Multac for Multaq; an oral contraceptive written as its two ingredients; and "fenytoin", where it asked (phenytoin or mephenytoin?) instead of reading.
 - **All 5 mentions the answer key marks as genuinely ambiguous got a reading instead of a question** ("buspropion": bupropion or buspirone?). It asked 3 questions in all: the fenytoin one, and two whose choices were both wrong (Epidiolex as Epitol or Lasolex; Combivir as Combivent or Combigan). The question path fires too rarely and not where it should.
-- **Medicines outside the table:** 137 of the key's 198 were named as the key names them; most of the rest were left unread, read as part of a combination product (sulfamethoxazole inside Bactrim), or named differently but correctly ("lithium" for lithium carbonate). 10 readings named a different medicine: valganciclovir as valacyclovir, fludrocortisone as hydrocortisone, Trintellix as Trilipix, vitamin D3 as vitamin B6 twice, "Adrenocortical" (a word in a diagnosis) as Adrenalin, "SoluTab" (a tablet form) as Sutab, and three readings pulled off course by a schedule or unit word in the same window, described next. One more named the wrong salt (mycophenolate mofetil for a 720 mg dose, which is mycophenolate sodium). These change a "not in the table" note, never the analysis.
+- **Medicines outside the table:** 137 of the key's 198 were named as the key names them. Most of the rest were left unread, read as part of a combination product (sulfamethoxazole inside Bactrim), or named differently but correctly ("lithium" for lithium carbonate). 10 readings named a different medicine, among them valganciclovir as valacyclovir, Trintellix as Trilipix, and three pulled off course by a schedule or unit word in the same window. These change a "not in the table" note, never the analysis.
 
-Reading the errors exposed two bugs in the rules, not the network. A window could end on a schedule word ("Zyvox 600 mg BID" became BiDil, "Pradexa 150 twice" became Twilite), and a one-letter token slipped past the English check ("fentanyl 50 mcg/h" became Centany). Both are fixed in v1.1. Re-running the same lists gives the same table-drug results (67 of 80, 99.1% and 95.2%) and removes those three wrong readings, leaving 7. It also asks 1 question instead of 3: the fenytoin and Combivir questions came from windows ending on a schedule or filler word ("fenytoin 100mg three", "Combivir for"), so both names are now left unread. The one question left (Epidiolex) still offers two wrong choices. That second run is not blind.
+Reading those errors exposed two bugs in the rules, not the network. A window could end on a schedule word ("Zyvox 600 mg BID" became BiDil), and a one-letter token slipped past the English check ("fentanyl 50 mcg/h" became Centany). Both are fixed in rules v1.1, which is what runs now. Re-running the same lists gives the same table-drug results (67 of 80, 99.1% and 95.2%) and removes those three wrong readings outside the table, leaving 7. It also asks 1 question instead of 3, because two of the three came from windows ending on a schedule or filler word, so those names are now left unread. The one question left (Epidiolex) still offers two wrong choices. That second run is not blind.
 
 ## Where the numbers come from
 
-Nothing in the exposure model is a tuned parameter; the list reader above is the only trained part, and it never touches a number in a finding. The FDA defines its interaction classes by observed exposure changes, and every class is a range:
+The FDA defines its interaction classes by observed exposure changes, and every class is a range:
 
 | Class | Definition |
 | --- | --- |
@@ -122,18 +114,18 @@ The fraction metabolised is derived rather than assumed. Inverting the substrate
 
 ## Run it
 
-Needs Python 3.11 or newer.
+Needs Python 3.11 or newer. I ran all of this on 3.11 and on 3.13.
 
 ```bash
 pip install -r requirements.txt
-pytest -q                                   # 62 tests: calibration, the worked case, the reader
+pytest -q                                   # 64 tests: calibration, the counted claims, the worked case, the reader
 python evaluate.py                          # the headline numbers, about 2 seconds
-python evaluate_reader.py                   # the reader's four tests, about 12 seconds
+python evaluate_reader.py                   # the reader's four tests, about 10 seconds
 python evaluate_reader.py --exclude-seen    # also scores only misspellings training never saw (needs requirements-train.txt)
 uvicorn api.main:app --port 8000            # then open http://127.0.0.1:8000
 ```
 
-The interface takes a pasted list, shows what it read and how, and puts the pairwise view and the full-list view side by side with the same drugs in both. "Use a messy example" pastes the worked case as a person would write it.
+The page takes a pasted list, shows what it read and how, and puts the pairwise view and the full-list view side by side with the same drugs in both. "Use a messy example" pastes the worked case as a person would write it, which is what both pictures above show.
 
 To retrain the reader from its sources (about two and a half minutes, identical output):
 
@@ -141,6 +133,8 @@ To retrain the reader from its sources (about two and a half minutes, identical 
 pip install -r requirements-train.txt
 python train_reader.py
 ```
+
+Every push and pull request runs the tests and both evaluations on GitHub: `.github/workflows/check.yml`.
 
 ## Layout
 
@@ -163,7 +157,8 @@ evaluate.py                   the exhaustive enumeration behind the headline num
 evaluate_reader.py            the reader's tests; standard library only, except --exclude-seen
 train_reader.py               builds the reader from its sources
 Cascade_one_page.pdf          the one-page summary
-tests/                        calibration, the worked case, the table, the reader
+docs/                         the two pictures above, from a real run
+tests/                        calibration, the counted claims, the worked case, the table, the reader
 ```
 
 `core/model.py` performs no network or file access. It takes a drug list and a role table and returns findings, which is what makes the calibration test possible.
@@ -171,24 +166,19 @@ tests/                        calibration, the worked case, the table, the reade
 ## What it does not do
 
 - **It predicts exposure, not harm.** A 5.9x exposure change is not a clinical outcome. Whether that matters depends on the drug's therapeutic window, the dose, the patient's renal and hepatic function, their genotype, and timing, none of which this model has.
-- **One enzyme at a time, reversible inhibition only.** No time-dependent inhibition, no transporters, no pharmacodynamic stacking (QT, serotonergic, bleeding, sedation). The original plan had a second detector for that kind of stacking. It is deliberately absent: there is no source for it with the authority of the FDA table, and inventing one would undermine everything else here.
-- **Only the FDA index list.** 205 drugs, chosen by the FDA as clinical index substrates and perpetrators. Common drugs are missing; the FDA says plainly that its tables are examples, not a comprehensive list. A medicine the reader recognises as outside the table is reported as not covered. One it has never seen can be misread as a listed look-alike: on the blind lists, quinine was read as quinidine.
+- **One enzyme at a time, reversible inhibition only.** No time-dependent inhibition, no transporters, no pharmacodynamic stacking (QT, serotonergic, bleeding, sedation). The original plan had a second detector for that stacking. It is deliberately absent: there is no source for it with the authority of the FDA table, and inventing one would undermine everything else here.
+- **Only the FDA index list.** 205 drugs, chosen by the FDA as clinical index substrates and perpetrators. Common drugs are missing; the FDA says plainly that its tables are examples, not a complete list. A medicine the reader recognises as outside the table is reported as not covered. One it has never seen can be misread as a listed look-alike: on the blind lists, quinine was read as quinidine.
+- **The role table was transcribed, and nothing here re-checks it against the FDA page.** `data/cyp_roles.csv` was read off the FDA tables by a model and reviewed by hand. The tests pin six well-known rows and check that the table is well formed, but a transcription error in the other 279 would survive. `GET /api/roles/{drug}` prints what the table says about one drug, with the link, so any row can be checked against the source.
 - **Intervals are wide, and that is honest.** Class-level data cannot produce a precise number. The point estimate is the geometric mean of the interval and the interval is always shown beside it.
 - **Combined induction has no settled rule.** Induction factors are multiplied and the assumption is printed on every affected finding.
-- **The reader can be wrong, so every reading is shown.** On the blind lists it added two wrong drugs in 80 lists and missed eleven. It is weakest on abbreviations, first-letter misspellings and names outside its dictionary, and it almost never asks a question: none of the five genuinely ambiguous mentions got one. Check the highlighted readings before trusting the analysis.
-- **The reader's look-alike and English safeguards are rules plus a network, not understanding.** It does not know what a sentence means; "stopped Zocor last month" still reads Zocor.
+- **The reader can be wrong, so every reading is shown.** On the blind lists it added two wrong drugs in 80 lists and missed eleven. It is weakest on abbreviations, first-letter misspellings and names outside its dictionary, and it almost never asks a question: none of the five genuinely ambiguous mentions got one. Check the highlighted readings before trusting the analysis. It does not know what a sentence means either; "stopped Zocor last month" still reads Zocor.
 - **It is not validated against clinical outcomes.** The evaluation measures the model against the pairwise version of itself over published data. It does not show that any predicted cascade caused harm in a real patient.
 
-## AI disclosure
+## How it was built
 
-- **Joshua Anojulu**: project lead. Chose the problem and the event, and directs the build.
-- **Claude (Anthropic)**: extracted the FDA role table into `data/cyp_roles.csv`, derived the fm intervals from the class definitions, wrote `core/`, `api/`, `web/`, `evaluate.py` and the tests, and wrote this README. The decision to use competitive rather than multiplicative combination, and to report intervals rather than point estimates, came from working through the FDA definitions rather than from the original project plan, which specified the multiplicative form and a default fm of 0.5.
+I chose the problem and the event and directed the build. Claude (Anthropic) wrote the code: it extracted the FDA role table into `data/cyp_roles.csv`, derived the fm intervals from the class definitions, wrote `core/`, `api/`, `web/`, the evaluations and the tests, gathered the RxNorm and ClinCalc names through my browser, trained the reader, and wrote this README. Competitive rather than multiplicative combination, and intervals rather than point estimates, came out of working through the FDA definitions; the original project plan had specified the multiplicative form and a default fm of 0.5.
 
-- **Claude (Anthropic)** also built the list reader: gathered the RxNorm and ClinCalc names (through Joshua's browser, from the public RxNav API and the ClinCalc table), wrote `core/reader.py`, `core/typos.py`, `train_reader.py`, `evaluate_reader.py` and their tests, and trained the network. The English word list, the exact-only habit words and the held-out-name training each came from a measured failure of the version before, described above.
-- **A separate Claude agent** wrote the 80 blind test lists and their answer keys from the FDA drug names alone, without access to the reader or this repository.
-- **Another separate Claude agent** re-ran every evaluation and checked this README's claims against the code. It found overstatements (among them "never guessed" and a baseline that compared unlike splitting); this version corrects them, adds the stricter numbers above, and adds the windowed baseline and `--exclude-seen` to `evaluate_reader.py`.
-
-Earlier project specification and architecture planning: Claude. No part of the model was copied from an existing interaction checker.
+The 80 blind lists and their answer keys were written by a separate Claude agent from the FDA drug names alone, with no access to the reader or this repository. Another separate agent re-ran every evaluation and checked this README against the code; it found overstatements, among them "never guessed" and a baseline that compared unlike splitting, and that round added the stricter numbers, the windowed baseline and `--exclude-seen`. The English word list, the exact-only habit words and the held-out-name training each came from a measured failure of the version before. No part of the model was copied from an existing interaction checker.
 
 ## Credits
 
