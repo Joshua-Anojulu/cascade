@@ -5,8 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Cascade: the interaction a pairwise check cannot see</title>
 <style>
-:root{--ink:#16181d;--muted:#5d6472;--line:#e3e5ea;--paper:#fff;--bg:#f6f7f9;--accent:#1d4ed8;
---high:#b42318;--high-bg:#fef3f2;--moderate:#b54708;--moderate-bg:#fffaeb;--low:#475467;--low-bg:#f2f4f7}
+:root{
+--ink:#16181d;--body:#344054;--muted:#5d6472;--line:#e3e5ea;--paper:#fff;--bg:#f6f7f9;--accent:#1d4ed8;
+--field:#fff;--field-line:#cdd2db;--btn:#fff;--btn-hover:#f3f5f8;--btn-ink:#fff;
+--chip:#eef1f6;--chip-line:#dde2ea;
+--high:#b42318;--high-bg:#fef3f2;--high-line:#fecdca;--high-ink:#7a271a;--high-badge:#fee4e2;
+--moderate:#b54708;--moderate-bg:#fffaeb;--moderate-line:#fedf89;--moderate-ink:#7a2e0e;--moderate-badge:#fef0c7;
+--low:#475467;--low-bg:#f2f4f7;--low-line:#98a2b3;--low-badge:#e4e7ec;
+--read-bg:#d1fadf;--read-ink:#05603a;--plain-bg:#eaecf0;--plain-ink:#344054;
+--ask-bg:#fef0c7;--ask-ink:#93370d}
+@media(prefers-color-scheme:dark){:root{
+--ink:#e8eaef;--body:#c3cad6;--muted:#949cad;--line:#282d37;--paper:#171a20;--bg:#0e1014;--accent:#8ab0ff;
+--field:#1c2028;--field-line:#39404c;--btn:#1c2028;--btn-hover:#242a34;--btn-ink:#0e1014;
+--chip:#222733;--chip-line:#333a47;
+--high:#fda29b;--high-bg:#2a1614;--high-line:#5c2a25;--high-ink:#f3bdb8;--high-badge:#4a201c;
+--moderate:#fdb022;--moderate-bg:#241c0e;--moderate-line:#5a441b;--moderate-ink:#f0c178;--moderate-badge:#3d2e11;
+--low:#b6bfcd;--low-bg:#1a1e26;--low-line:#4a5260;--low-badge:#2a303b;
+--read-bg:#113524;--read-ink:#86e0b0;--plain-bg:#242a34;--plain-ink:#c3cad6;
+--ask-bg:#352a10;--ask-ink:#f0c178}}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
 .wrap{max-width:1100px;margin:0 auto;padding:0 20px 56px}
@@ -14,76 +30,92 @@ header .wrap{padding-bottom:0}
 header{background:var(--paper);border-bottom:1px solid var(--line);padding:20px 0 18px;margin-bottom:20px}
 h1{font-size:25px;font-weight:650;letter-spacing:-.4px}
 h1 span{color:var(--muted);font-weight:400}
-.disclaimer{background:#fffaeb;border:1px solid #fedf89;border-radius:8px;padding:11px 14px;font-size:13px;color:#7a2e0e;margin-top:14px}
+.lede{font-size:16px;color:var(--body);margin-top:9px;max-width:68ch}
+.lede b{font-weight:600;color:var(--ink)}
+.disclaimer{background:var(--moderate-bg);border:1px solid var(--moderate-line);border-radius:8px;padding:11px 14px;font-size:13px;color:var(--moderate-ink);margin-top:14px}
 .disclaimer b{font-weight:650}
 .panel{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:18px}
 label{display:block;font-size:13px;font-weight:600;margin-bottom:7px}
 .hint{font-size:12.5px;color:var(--muted);margin-top:7px}
 .entry{display:flex;gap:8px;flex-wrap:wrap}
-input[type=text]{flex:1;min-width:220px;font:inherit;padding:9px 11px;border:1px solid #cdd2db;border-radius:7px;background:#fff}
-input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-button{font:inherit;font-weight:550;padding:9px 14px;border:1px solid #cdd2db;border-radius:7px;background:#fff;cursor:pointer}
-button:hover{background:#f3f5f8}
-button.primary{background:var(--ink);color:#fff;border-color:var(--ink)}
-button.primary:hover{background:#2b2f39}
+input[type=text]{flex:1;min-width:220px;font:inherit;color:inherit;padding:9px 11px;border:1px solid var(--field-line);border-radius:7px;background:var(--field)}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+button{font:inherit;font-weight:550;color:inherit;padding:9px 14px;border:1px solid var(--field-line);border-radius:7px;background:var(--btn);cursor:pointer}
+button:hover{background:var(--btn-hover)}
+button.primary{background:var(--ink);color:var(--btn-ink);border-color:var(--ink)}
+button.primary:hover{opacity:.85;background:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px;min-height:4px}
-.chip{display:inline-flex;align-items:center;gap:7px;background:#eef1f6;border:1px solid #dde2ea;border-radius:999px;padding:4px 7px 4px 11px;font-size:13px}
+.chip{display:inline-flex;align-items:center;gap:7px;background:var(--chip);border:1px solid var(--chip-line);border-radius:999px;padding:4px 7px 4px 11px;font-size:13px}
 .chip button{border:0;background:none;padding:0 3px;font-size:15px;line-height:1;color:var(--muted);cursor:pointer}
-.chip.unlisted{background:var(--moderate-bg);border-color:#fedf89;color:#7a2e0e}
-.columns{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-@media(max-width:860px){.columns{grid-template-columns:1fr}}
+.chip.unlisted{background:var(--moderate-bg);border-color:var(--moderate-line);color:var(--moderate-ink)}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+@media(max-width:860px){.columns{grid-template-columns:1fr;gap:14px}}
 .col h2{font-size:15px;font-weight:650;margin-bottom:3px}
 .col p.sub{font-size:12.5px;color:var(--muted);margin-bottom:13px}
 .finding{border:1px solid var(--line);border-left-width:4px;border-radius:8px;padding:13px 15px;margin-bottom:10px;background:var(--paper)}
-.finding.high{border-left-color:var(--high);background:var(--high-bg)}
-.finding.moderate{border-left-color:var(--moderate);background:var(--moderate-bg)}
-.finding.low{border-left-color:#98a2b3;background:var(--low-bg)}
+.finding.high{border-left-color:var(--high);background:var(--high-bg);border-color:var(--high-line)}
+.finding.moderate{border-left-color:var(--moderate);background:var(--moderate-bg);border-color:var(--moderate-line)}
+.finding.low{border-left-color:var(--low-line);background:var(--low-bg)}
 .badge{display:inline-block;font-size:11px;font-weight:650;letter-spacing:.4px;text-transform:uppercase;padding:2px 7px;border-radius:4px}
-.badge.high{background:#fee4e2;color:var(--high)}
-.badge.moderate{background:#fef0c7;color:var(--moderate)}
-.badge.low{background:#e4e7ec;color:var(--low)}
+.badge.high{background:var(--high-badge);color:var(--high)}
+.badge.moderate{background:var(--moderate-badge);color:var(--moderate)}
+.badge.low{background:var(--low-badge);color:var(--low)}
 .finding h3{font-size:15px;font-weight:600;margin:8px 0 2px}
 .ratio{font-variant-numeric:tabular-nums;font-size:22px;font-weight:650;letter-spacing:-.4px}
 .range{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
-.why{font-size:13px;margin-top:8px;color:#344054}
+.why{font-size:13px;margin-top:8px;color:var(--body)}
 .why b{font-weight:600}
 details{margin-top:9px;font-size:12.5px;color:var(--muted)}
 summary{cursor:pointer;font-weight:550}
 details ul{margin:7px 0 0 17px}
-.empty{color:var(--muted);font-size:13.5px;padding:13px 0}
-.headline{border:1px solid #fecdca;background:var(--high-bg);border-radius:10px;padding:16px 20px;margin-bottom:18px}
+.empty{color:var(--muted);font-size:13.5px;padding:13px 15px;border:1px dashed var(--line);border-radius:8px}
+.headline{border:1px solid var(--high-line);background:var(--high-bg);border-radius:10px;padding:16px 20px;margin-bottom:18px}
 .headline h2{font-size:17px;font-weight:650;color:var(--high);margin-bottom:5px}
-.headline p{font-size:14px;color:#7a271a}
+.headline p{font-size:14px;color:var(--high-ink)}
 table.roles{width:100%;border-collapse:collapse;font-size:13px;margin-top:9px}
 table.roles th,table.roles td{text-align:left;padding:5px 9px;border-bottom:1px solid var(--line)}
 table.roles th{font-size:11px;letter-spacing:.4px;text-transform:uppercase;color:var(--muted)}
-textarea{width:100%;min-height:118px;font:inherit;font-size:14px;line-height:1.55;padding:10px 12px;border:1px solid #cdd2db;border-radius:7px;background:#fff;resize:vertical}
+textarea{width:100%;min-height:118px;font:inherit;font-size:14px;line-height:1.55;color:inherit;padding:10px 12px;border:1px solid var(--field-line);border-radius:7px;background:var(--field);resize:vertical}
 textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .reader-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:9px}
 .readout{margin-top:14px}
 .readout .echo{font-size:13.5px;line-height:1.75;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:10px 12px;white-space:pre-wrap}
-.echo mark{border-radius:3px;padding:0 2px}
-.echo mark.matched{background:#d1fadf}
-.echo mark.not_covered{background:#eaecf0}
-.echo mark.ambiguous{background:#fef0c7}
+.echo mark{border-radius:3px;padding:0 2px;color:inherit}
+.echo mark.matched{background:var(--read-bg)}
+.echo mark.not_covered{background:var(--plain-bg)}
+.echo mark.ambiguous{background:var(--ask-bg)}
 .reads{list-style:none;margin-top:10px}
 .reads li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:13.5px;padding:6px 0;border-bottom:1px solid var(--line)}
 .reads li:last-child{border-bottom:0}
 .reads .typed{color:var(--muted);min-width:150px}
 .reads .as b{font-weight:600}
 .reads .tag{font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:4px}
-.tag.matched{background:#d1fadf;color:#05603a}
-.tag.not_covered{background:#eaecf0;color:#344054}
-.tag.ambiguous{background:#fef0c7;color:#93370d}
+.tag.matched{background:var(--read-bg);color:var(--read-ink)}
+.tag.not_covered{background:var(--plain-bg);color:var(--plain-ink)}
+.tag.ambiguous{background:var(--ask-bg);color:var(--ask-ink)}
 .reads button.choice{padding:3px 9px;font-size:12.5px}
 footer{font-size:12.5px;color:var(--muted);margin-top:26px;line-height:1.75}
 footer a{color:var(--accent)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:620px){
+h1{font-size:21px}
+h1 span{display:block;font-size:15px;margin-top:2px}
+.lede{font-size:15px}
+.wrap{padding:0 14px 40px}
+.panel{padding:15px 15px}
+.reader-actions button,.entry button{flex:1 1 auto}
+.reads .typed{min-width:0;flex:1 1 100%}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto !important}}
 </style>
 </head>
 <body>
 <header><div class="wrap">
   <h1>Cascade <span>the interaction a pairwise check cannot see</span></h1>
+  <p class="lede">Paste a list of medicines, written any way at all. Cascade shows what a checker
+    that compares two at a time would report, and beside it what the whole list adds up to.
+    Several medicines can each slow the same part of the liver a little, and that pile-up
+    belongs to the group rather than to any pair.</p>
   <div class="disclaimer"><b>Educational prototype, not clinical decision support.</b>
     Predictions come from a static model built on the FDA's published interaction classes.
     They describe drug classes, not any individual patient, and must not be used to make or change treatment.</div>
@@ -116,16 +148,18 @@ footer a{color:var(--accent)}
 
   <div id="headline"></div>
 
-  <div class="columns">
+  <div class="columns" id="columns">
     <section class="col">
       <h2>One pair at a time</h2>
       <p class="sub">The same model, shown every pair separately. This is what a pairwise checker can see.</p>
-      <div id="pairwise"><p class="empty">Add drugs to begin.</p></div>
+      <div id="pairwise"><p class="empty">Read a list or add a drug, and the strongest reading
+        for any single pair appears here.</p></div>
     </section>
     <section class="col">
       <h2>The whole list at once</h2>
       <p class="sub">Every inhibitor of one enzyme combined, which is where a cascade appears.</p>
-      <div id="full"><p class="empty">Add drugs to begin.</p></div>
+      <div id="full"><p class="empty">The same drugs, scored together. Where this column reads
+        higher than the one beside it, a pairwise check would have understated the list.</p></div>
     </section>
   </div>
 
@@ -144,6 +178,22 @@ const DEMO = ['simvastatin','diltiazem','erythromycin','grapefruit juice','metop
 let drugs = [], catalogue = [];
 
 const ratio = v => v >= 20 ? '20+' : v.toFixed(1);
+const EMPTY = {
+  pairwise: 'Read a list or add a drug, and the strongest reading for any single pair appears here.',
+  full: 'The same drugs, scored together. Where this column reads higher than the one beside it, '
+      + 'a pairwise check would have understated the list.',
+};
+// The two views are the point of the page, and on a laptop they sit below the
+// fold. After a button fills them, bring them into view; never while the person
+// is editing the list by hand.
+let reveal = false;
+function show() {
+  if (!reveal) return;
+  reveal = false;
+  const target = $('#headline').firstElementChild || $('#columns');
+  target.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto' : 'smooth', block: 'start'});
+}
 // The severity bands reuse the FDA's inhibitor thresholds; say which one a result is in.
 const BAND = {
   high: 'a strong inhibitor (5&times; or more)',
@@ -178,7 +228,9 @@ async function run() {
     b.onclick = () => { drugs.splice(Number(b.dataset.i), 1); run(); });
   if (!drugs.length) {
     $('#headline').innerHTML = '';
-    $('#pairwise').innerHTML = $('#full').innerHTML = '<p class="empty">Add drugs to begin.</p>';
+    $('#pairwise').innerHTML = `<p class="empty">${EMPTY.pairwise}</p>`;
+    $('#full').innerHTML = `<p class="empty">${EMPTY.full}</p>`;
+    reveal = false;
     return;
   }
   const response = await fetch('/api/analyze', {
@@ -222,6 +274,7 @@ async function run() {
   $('#full').innerHTML = data.findings.length
     ? data.findings.map(f => card(f)).join('')
     : '<p class="empty">No predicted exposure change. The list has no inhibitor or inducer acting on a listed substrate.</p>';
+  show();
 }
 
 function add(name) {
@@ -297,10 +350,10 @@ async function readList() {
   run();
 }
 
-$('#read').onclick = readList;
-$('#messy').onclick = () => { $('#pasted').value = MESSY; readList(); };
+$('#read').onclick = () => { reveal = true; readList(); };
+$('#messy').onclick = () => { $('#pasted').value = MESSY; reveal = true; readList(); };
 $('#form').addEventListener('submit', e => { e.preventDefault(); add($('#drug').value); });
-$('#demo').onclick = () => { drugs = [...DEMO]; run(); };
+$('#demo').onclick = () => { drugs = [...DEMO]; reveal = true; run(); };
 $('#clear').onclick = () => { drugs = []; run(); };
 
 fetch('/api/drugs').then(r => r.json()).then(d => {
