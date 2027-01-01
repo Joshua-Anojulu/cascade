@@ -31,3 +31,7 @@ jobs:
         run: uv run --no-project python evaluate.py
       - name: the reader
         run: uv run --no-project python evaluate_reader.py
+
+      # Fails on any advisory against the pinned dependencies. Nothing is waived.
+      - name: known vulnerabilities in the pinned dependencies
+        run: uvx pip-audit -r requirements.txt -r requirements-train.txt
