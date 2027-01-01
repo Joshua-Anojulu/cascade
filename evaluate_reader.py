@@ -245,7 +245,8 @@ def test_blind(model, path: Path) -> dict:
             "wrong_drugs_added": fp,
             "drugs_missed": fn,
             "look_alike_traps_fallen_for": trap_hits,
-            "ambiguous_mentions_guessed": ambiguous_guessed,
+            # Candidate drugs, not mentions: one mention with two candidates counts twice.
+            "ambiguous_candidates_guessed": ambiguous_guessed,
             "by_style": {k: f"{v[0]}/{v[1]}" for k, v in sorted(styles.items())},
         }
         if name == "model":
